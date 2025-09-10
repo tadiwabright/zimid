@@ -283,14 +283,16 @@ export default function ApplicationsPage() {
                     {/* Action Buttons */}
                     <div className="flex items-center justify-between pt-4 border-t">
                       <div className="flex space-x-2">
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          className="bg-transparent"
-                        >
-                          <Eye className="w-4 h-4 mr-1" />
-                          View Details
-                        </Button>
+                        <Link href={`/dashboard/applications/${application.id}`}>
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            className="bg-transparent"
+                          >
+                            <Eye className="w-4 h-4 mr-1" />
+                            View Details
+                          </Button>
+                        </Link>
                         {application.status === 'Approved' && (
                           <Link href="/dashboard/appointments">
                             <Button

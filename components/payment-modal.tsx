@@ -111,6 +111,7 @@ export function PaymentModal({
         });
       }
     } catch (error) {
+      console.error('Payment error:', error);
       setPaymentStatus('error');
       setPaymentMessage('Payment processing failed. Please try again.');
       toast({
