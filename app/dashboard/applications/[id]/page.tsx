@@ -82,17 +82,26 @@ export default function ApplicationDetailsPage() {
       try {
         console.log('Frontend: Fetching application details for ID:', applicationId);
         setLoadingApplication(true);
-        
-        const response = await fetch(`/api/applications/${applicationId}`, {
-          method: 'GET',
-          headers: {
-            'Content-Type': 'application/json',
-          },
-        });
+
+        // Use the established user endpoint to avoid auth/session mismatches
+        const response = await fetch(
+          `/api/user/application-status?applicationId=${applicationId}`,
+          {
+            method: 'GET',
+            headers: {
+              'Content-Type': 'application/json',
+            },
+            credentials: 'include',
+          }
+        );
 
         console.log('Frontend: API response status:', response.status);
 
         if (!response.ok) {
+          if (response.status === 401) {
+            router.push('/auth/login');
+            return;
+          }
           if (response.status === 404) {
             toast({
               title: 'Application Not Found',
@@ -105,8 +114,56 @@ export default function ApplicationDetailsPage() {
           throw new Error('Failed to fetch application details');
         }
 
-        const data = await response.json();
-        setApplication(data);
+        const payload = await response.json();
+        const app = payload.application;
+        if (!app) {
+          throw new Error('Invalid response');
+        }
+
+        // Transform API response into the view model this page expects
+        const transformed: ApplicationDetails = {
+          id: app.id,
+          type: app.type || app.application_type || 'eID Application',
+          status: app.status,
+          personalInfo: typeof app.personal_info === 'string'
+            ? (() => { try { return JSON.parse(app.personal_info); } catch { return {}; } })()
+            : app.personal_info || {},
+          selectedOffice: app.selected_office || 'N/A',
+          submittedAt: app.submitted_at,
+          updatedAt: app.updated_at,
+          digitalIdGenerated: Boolean(app.digital_id_generated),
+          appointment: app.appointment_date
+            ? {
+                date: app.appointment_date,
+                time: app.appointment_time || '',
+                notes: app.appointment_status || '',
+              }
+            : null,
+          timeline: (app.timeline || []) as any,
+          nextStep:
+            app.next_step ||
+            (app.status === 'approved'
+              ? 'Biometric Collection'
+              : app.status === 'under-review'
+              ? 'Biometric Appointment'
+              : app.status === 'completed'
+              ? 'Ready for Collection'
+              : 'Document Review'),
+          estimatedCompletion: app.estimated_completion || app.updated_at,
+          progress:
+            app.progress ??
+            (app.status === 'submitted'
+              ? 25
+              : app.status === 'under-review'
+              ? 50
+              : app.status === 'approved'
+              ? 75
+              : app.status === 'completed'
+              ? 100
+              : 0),
+        };
+
+        setApplication(transformed);
       } catch (error) {
         console.error('Error fetching application details:', error);
         toast({

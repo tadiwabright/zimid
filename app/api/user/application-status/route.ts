@@ -66,23 +66,54 @@ export async function GET(request: NextRequest) {
 
       const application = applicationResult[0];
 
-      // Get application timeline
-      const timelineResult = await sql`
-        SELECT 
-          action,
-          details,
-          performed_at,
-          performed_by
-        FROM application_timeline
-        WHERE application_id = ${applicationId}
-        ORDER BY performed_at DESC
-      `;
+      // Create timeline based on status (since application_timeline table doesn't exist yet)
+      const timeline = [];
+      timeline.push({
+        action: 'Application Submitted',
+        details: 'Your application was successfully submitted for review',
+        performed_at: application.submitted_at,
+        performed_by: 'System',
+      });
+
+      if (application.status === 'under-review') {
+        timeline.push({
+          action: 'Under Review',
+          details: 'Your application is being reviewed by our staff',
+          performed_at: application.updated_at,
+          performed_by: 'Staff',
+        });
+      } else if (application.status === 'approved') {
+        timeline.push({
+          action: 'Application Approved',
+          details:
+            'Your application has been approved. You can now book a biometric appointment.',
+          performed_at: application.updated_at,
+          performed_by: 'Staff',
+        });
+      } else if (application.status === 'completed') {
+        timeline.push({
+          action: 'Application Completed',
+          details:
+            'Your digital ID has been generated and is ready for download.',
+          performed_at: application.updated_at,
+          performed_by: 'System',
+        });
+      }
+
+      if (application.appointment_date) {
+        timeline.push({
+          action: 'Appointment Scheduled',
+          details: `Biometric appointment scheduled for ${new Date(application.appointment_date).toLocaleDateString()}`,
+          performed_at: application.appointment_date,
+          performed_by: 'System',
+        });
+      }
 
       return NextResponse.json({
         success: true,
         application: {
           ...application,
-          timeline: timelineResult,
+          timeline: timeline,
         },
       });
     } else {
@@ -133,7 +164,7 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const { applicationId, action, details } = await request.json();
+    const { applicationId, action } = await request.json();
 
     if (!applicationId || !action) {
       return NextResponse.json(
@@ -157,23 +188,17 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // Add timeline entry
+    // Timeline functionality temporarily disabled until application_timeline table is created
+    // For now, just update the application's updated_at timestamp
     await sql`
-      INSERT INTO application_timeline (
-        id, application_id, action, details, performed_by, performed_at
-      ) VALUES (
-        gen_random_uuid(), 
-        ${applicationId}, 
-        ${action}, 
-        ${details || ''}, 
-        ${session.user.id}, 
-        NOW()
-      )
+      UPDATE applications 
+      SET updated_at = NOW()
+      WHERE id = ${applicationId}
     `;
 
     return NextResponse.json({
       success: true,
-      message: 'Timeline updated successfully',
+      message: 'Application updated successfully',
     });
   } catch (error) {
     console.error('Error updating application timeline:', error);
